@@ -26,6 +26,9 @@ Release notes for all past releases are available in the ['Releases' section](ht
 * <IF A CHANGE CLOSES A GITHUB ISSUE, IT SHOULD BE DOCUMENTED HERE>
 * <NOTES SHOULD BE GROUPED PER AREA>
 
+* Kernels: `White` cross-covariances now use the variance dtype, so they compose
+  with other kernels of that dtype when the input dtype differs.
+
 ## Thanks to our Contributors
 
 This release contains contributions from:
