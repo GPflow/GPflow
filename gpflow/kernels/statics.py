@@ -51,6 +51,8 @@ class White(Static):
     where:
     δ(.,.) is the Kronecker delta,
     σ²  is the variance parameter.
+
+    Both self- and cross-covariances use the dtype of the variance parameter.
     """
 
     @inherit_check_shapes
@@ -60,7 +62,7 @@ class White(Static):
             return tf.linalg.diag(d)
         else:
             shape = tf.concat([tf.shape(X)[:-1], tf.shape(X2)[:-1]], axis=0)
-            return tf.zeros(shape, dtype=X.dtype)
+            return tf.zeros(shape, dtype=self.variance.dtype)
 
 
 class Constant(Static):

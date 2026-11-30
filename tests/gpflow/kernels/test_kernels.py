@@ -404,6 +404,17 @@ def test_white(N: int, D: int) -> None:
     assert not np.allclose(Kff_sym, Kff_asym)
 
 
+def test_white_cross_covariance_uses_variance_dtype() -> None:
+    X = tf.constant([[0], [1]], dtype=tf.int32)
+    X2 = X[:1]
+    kernel = White(variance=2.0)
+
+    assert_allclose((kernel + Constant(variance=3.0))(X, X2), [[3.0], [3.0]])
+    cross_covariance = kernel(X, X2)
+    assert cross_covariance.dtype == kernel(X).dtype
+    assert_allclose(cross_covariance, [[0.0], [0.0]])
+
+
 _kernel_classes_slice = [
     kernel
     for kernel in gpflow.ci_utils.subclasses(Stationary)
