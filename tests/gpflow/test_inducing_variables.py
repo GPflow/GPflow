@@ -133,3 +133,15 @@ def test_shape__inconsistent(none_shape: bool) -> None:
         iv.num_inducing
     with pytest.raises(tf.errors.InvalidArgumentError):
         len(iv)
+
+
+def test_separate_independent_different_dimensions() -> None:
+    """Inducing variables for different latent processes may have different input dimensions."""
+    from gpflow.inducing_variables import InducingPatches, InducingPoints
+
+    Z1 = InducingPatches([[0.0, 1.0], [2.0, 3.0]])
+    Z2 = InducingPatches([[0.0], [1.0]])
+    Z3 = InducingPoints([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]])
+    iv = giv.SeparateIndependentInducingVariables([Z1, Z2, Z3])
+    assert iv.shape is None
+    assert iv.num_inducing == 2
