@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 import numpy as np
 import tensorflow as tf
+import tensorflow_probability as tfp
 from check_shapes import check_shapes, inherit_check_shapes
 
 from .. import logdensities
@@ -117,6 +118,22 @@ class Bernoulli(ScalarLikelihood):
         return p - (p ** 2)
 
 
+def _log1mexp(x: tf.Tensor) -> tf.Tensor:
+    """
+    Compute ``log(1 - exp(x))`` accurately for ``x < 0`` (Maechler, 2012), masking both
+    branches of ``tf.where`` so automatic differentiation never evaluates invalid inputs.
+    """
+    neg_log_2 = tf.cast(-np.log(2.0), x.dtype)
+    use_log1p = x < neg_log_2
+    x_left = tf.where(use_log1p, x, tf.cast(-1.0, x.dtype))
+    x_right = tf.where(use_log1p, tf.cast(-0.5, x.dtype), x)
+    return tf.where(
+        use_log1p,
+        tf.math.log1p(-tf.math.exp(x_left)),
+        tf.math.log(-tf.math.expm1(x_right)),
+    )
+
+
 class Ordinal(ScalarLikelihood):
     """
     A likelihood for doing ordinal regression.
@@ -154,15 +171,35 @@ class Ordinal(ScalarLikelihood):
     @inherit_check_shapes
     def _scalar_log_prob(self, X: TensorType, F: TensorType, Y: TensorType) -> tf.Tensor:
         Y = to_default_int(Y)
-        scaled_bins_left = tf.concat([self.bin_edges / self.sigma, np.array([np.inf])], 0)
-        scaled_bins_right = tf.concat([np.array([-np.inf]), self.bin_edges / self.sigma], 0)
-        selected_bins_left = tf.gather(scaled_bins_left, Y)
-        selected_bins_right = tf.gather(scaled_bins_right, Y)
+        scaled_F = F / self.sigma
+        dtype = scaled_F.dtype
+        scaled_bins = tf.cast(self.bin_edges, dtype) / self.sigma
+        zero_pad = tf.zeros((1,), dtype=dtype)
+        padded_upper = tf.concat([scaled_bins, zero_pad], axis=0)
+        padded_lower = tf.concat([zero_pad, scaled_bins], axis=0)
+        z_upper = tf.gather(padded_upper, Y) - scaled_F
+        z_lower = tf.gather(padded_lower, Y) - scaled_F
 
-        return tf.math.log(
-            inv_probit(selected_bins_left - F / self.sigma)
-            - inv_probit(selected_bins_right - F / self.sigma)
-            + 1e-6
+        normal = tfp.distributions.Normal(tf.cast(0.0, dtype), tf.cast(1.0, dtype))
+        is_first = tf.equal(Y, 0)
+        is_last = tf.equal(Y, self.num_bins - 1)
+        is_interior = tf.logical_and(tf.logical_not(is_first), tf.logical_not(is_last))
+
+        log_p_first = normal.log_cdf(z_upper)
+        log_p_last = normal.log_cdf(-z_lower)
+
+        # Use Phi(b) - Phi(a) = Phi(-a) - Phi(-b) when both bounds are positive so both
+        # log_cdf evaluations stay in the left tail where log_cdf is well-conditioned.
+        flip = z_lower > tf.cast(0.0, dtype)
+        hi = tf.where(flip, -z_lower, z_upper)
+        lo = tf.where(flip, -z_upper, z_lower)
+        delta = tf.where(is_interior, normal.log_cdf(lo) - normal.log_cdf(hi), tf.cast(-1.0, dtype))
+        log_p_interior = normal.log_cdf(hi) + _log1mexp(delta)
+
+        return tf.where(
+            is_first,
+            tf.where(is_last, tf.zeros_like(z_upper), log_p_first),
+            tf.where(is_last, log_p_last, log_p_interior),
         )
 
     @check_shapes(
@@ -177,22 +214,28 @@ class Ordinal(ScalarLikelihood):
 
         Note that a matrix of F values is flattened.
         """
-        scaled_bins_left = tf.concat([self.bin_edges / self.sigma, np.array([np.inf])], 0)
-        scaled_bins_right = tf.concat([np.array([-np.inf]), self.bin_edges / self.sigma], 0)
-        return inv_probit(scaled_bins_left - tf.reshape(F, (-1, 1)) / self.sigma) - inv_probit(
-            scaled_bins_right - tf.reshape(F, (-1, 1)) / self.sigma
-        )
+        scaled_F = tf.reshape(F, (-1, 1)) / self.sigma
+        dtype = scaled_F.dtype
+        scaled_bins = tf.cast(self.bin_edges, dtype) / self.sigma
+        normal = tfp.distributions.Normal(tf.cast(0.0, dtype), tf.cast(1.0, dtype))
+        cdf = normal.cdf(scaled_bins - scaled_F)
+        batch_size = tf.shape(scaled_F)[0]
+        zeros = tf.zeros((batch_size, 1), dtype=dtype)
+        ones = tf.ones((batch_size, 1), dtype=dtype)
+        return tf.concat([cdf, ones], axis=1) - tf.concat([zeros, cdf], axis=1)
 
     @inherit_check_shapes
     def _conditional_mean(self, X: TensorType, F: TensorType) -> tf.Tensor:
         phi = self._make_phi(F)
-        Ys = tf.reshape(np.arange(self.num_bins, dtype=default_float()), (-1, 1))
+        Ys = tf.reshape(tf.cast(tf.range(self.num_bins), phi.dtype), (-1, 1))
         return tf.reshape(tf.linalg.matmul(phi, Ys), tf.shape(F))
 
     @inherit_check_shapes
     def _conditional_variance(self, X: TensorType, F: TensorType) -> tf.Tensor:
         phi = self._make_phi(F)
-        Ys = tf.reshape(np.arange(self.num_bins, dtype=default_float()), (-1, 1))
+        Ys = tf.reshape(tf.cast(tf.range(self.num_bins), phi.dtype), (-1, 1))
         E_y = phi @ Ys
-        E_y2 = phi @ (Ys ** 2)
-        return tf.reshape(E_y2 - E_y ** 2, tf.shape(F))
+        return tf.reshape(
+            tf.reduce_sum(phi * tf.square(tf.transpose(Ys) - E_y), axis=-1),
+            tf.shape(F),
+        )
