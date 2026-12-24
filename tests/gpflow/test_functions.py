@@ -266,6 +266,17 @@ def test_switched_mean_function(N: int, D: int) -> None:
     assert_allclose(result, result_ref)
 
 
+def test_switched_mean_function__set_meanfunctions() -> None:
+    X: AnyNDArray = np.array([[0.5, 0.0], [0.5, 1.0]])
+    switched_mean = SwitchedMeanFunction([Constant(np.zeros(1)), Constant(np.ones(1))])
+
+    meanfunctions = [Constant(2.0 * np.ones(1)), Constant(3.0 * np.ones(1))]
+    switched_mean.meanfunctions = meanfunctions
+
+    assert list(switched_mean.meanfunctions) == meanfunctions
+    assert_allclose(switched_mean(X), [[2.0], [3.0]])
+
+
 def test_bug_277_regression() -> None:
     """
     See github issue #277. This is a regression test.

@@ -320,4 +320,4 @@ class SwitchedMeanFunction(SwitchedFunction):
 
     @meanfunctions.setter
     def meanfunctions(self, value: Collection[MeanFunction]) -> None:
-        self.function_list = value
+        self.functions = value
