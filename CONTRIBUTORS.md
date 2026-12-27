@@ -94,3 +94,4 @@ Because GitHub's [graph of contributors](http://github.com/GPflow/GPflow/graphs/
 [@pakhaykwok](https://github.com/pakhaykwok)
 [@AlexGoodallAI](https://github.com/AlexGoodallAI)
 Add yourself when you first contribute to GPflow's code, tests, or documentation!
+[@Sabari2005](https://github.com/Sabari2005)

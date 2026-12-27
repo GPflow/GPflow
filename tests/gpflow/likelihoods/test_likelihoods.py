@@ -250,6 +250,36 @@ def test_scalar_likelihood_quadrature_predict_mean_and_var(
     assert_allclose(F1v, F2v, rtol=likelihood_setup.rtol, atol=likelihood_setup.atol)
 
 
+@pytest.mark.parametrize("variance_scale", [0.0, 1.0])
+def test_gaussian_predictive_density_vs_variational_expectations(variance_scale: float) -> None:
+    noise_variance = 0.7
+    likelihood = Gaussian(noise_variance)
+    x = np.zeros((2, 1))
+    mean = np.array([[0.1, -1.2], [1.4, 0.8]])
+    variance = variance_scale * np.array([[0.5, 1.8], [2.25, 0.2]])
+    y = np.array([[0.9, -0.3], [-0.2, 1.0]])
+
+    predictive_variance = variance + noise_variance
+    squared_error = (y - mean) ** 2
+    log_predictive = -0.5 * np.sum(
+        np.log(2.0 * np.pi * predictive_variance) + squared_error / predictive_variance,
+        axis=-1,
+    )
+    expected_log = -0.5 * np.sum(
+        np.log(2.0 * np.pi * noise_variance) + (squared_error + variance) / noise_variance,
+        axis=-1,
+    )
+
+    actual_predictive = likelihood.predict_log_density(x, mean, variance, y)
+    actual_expected = likelihood.variational_expectations(x, mean, variance, y)
+    assert_allclose(actual_predictive, log_predictive)
+    assert_allclose(actual_expected, expected_log)
+    if variance_scale > 0.0:
+        assert np.all(actual_predictive.numpy() > actual_expected.numpy())
+    else:
+        assert_allclose(actual_predictive, actual_expected)
+
+
 def _make_montecarlo_x_mu_var_y() -> Sequence[tf.Tensor]:
     x_mu_var_y = [tf.random.normal((3, 10), dtype=tf.float64)] * 4
     x_mu_var_y[2] = 0.01 * (x_mu_var_y[2] ** 2)

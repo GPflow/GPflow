@@ -22,6 +22,7 @@ Release notes for all past releases are available in the ['Releases' section](ht
 
 ## Bug Fixes and Other Changes
 
+* Clarify the distinction between log predictive density and variational expectations for Gaussian likelihoods (#2121).
 * <SIMILAR TO ABOVE SECTION, BUT FOR OTHER IMPORTANT CHANGES / BUG FIXES>
 * <IF A CHANGE CLOSES A GITHUB ISSUE, IT SHOULD BE DOCUMENTED HERE>
 * <NOTES SHOULD BE GROUPED PER AREA>

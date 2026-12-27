@@ -201,9 +201,20 @@ class Likelihood(Module, abc.ABC):
 
             p(y|F)
 
-        then this method computes the predictive density
+        then this method computes the log predictive density
 
-            log ∫ p(y=Y|F)q(F) df
+            log ∫ p(y=Y|F)q(F) dF.
+
+        This is the log of an expectation, not the expectation of the log
+        likelihood returned by :meth:`variational_expectations`.
+
+        For independent scalar outputs, the predictive density factorizes
+        over output dimensions, so the result is the sum of their individual
+        log predictive densities (one value per batch entry). For example,
+        with a Gaussian observation likelihood of noise variance σ², the
+        integral for each output is a Gaussian density with mean Fmu and
+        variance Fvar + σ². Its logarithm is computed directly, without
+        numerical integration.
 
         :param X: input tensor
         :param Fmu: mean function evaluation tensor
